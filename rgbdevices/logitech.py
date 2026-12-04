@@ -16,13 +16,8 @@ software control is claimed with 0x8071 function 5 [01 03 05] (tested 2026-11-07
 The devices have no read-back for the active effect here, so the state shown is the last one
 rgbctl set (kept in ~/.cache/rgbctl/state.json).
 """
-import json
-import os
-
 from . import hidpp
-from .base import Device, Effect, State, parse_color
-
-STATE_FILE = os.path.expanduser("~/.cache/rgbctl/state.json")
+from .base import Device, Effect, State, parse_color, save_state, saved_state
 
 # effect id (rgbctl) -> HID++ effect id
 HIDPP_EFFECT = {"off": 0x0000, "static": 0x0001, "color_cycle": 0x0003, "wave": 0x0004,
@@ -52,22 +47,6 @@ def effect_params(effect_id, rgb):
         p[6:8] = (2000).to_bytes(2, "big")
         p[9] = 1
     return bytes(p)
-
-
-def _load_state():
-    try:
-        with open(STATE_FILE) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def _save_state(dev_id, effect, color):
-    data = _load_state()
-    data[dev_id] = {"effect": effect, "color": color}
-    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-    with open(STATE_FILE, "w") as f:
-        json.dump(data, f)
 
 
 class LogitechHidppDevice(Device):
@@ -118,10 +97,7 @@ class LogitechHidppDevice(Device):
     def read(self):
         if not self._paths():
             raise OSError(f"{self.name}: device {self.vid_pid} not found")
-        s = _load_state().get(self.id)
-        if not s:
-            return State(note="not set by rgbctl yet")
-        return State(effect=s["effect"], color=s["color"], note="last set by rgbctl")
+        return saved_state(self.id) or State(note="not set by rgbctl yet")
 
     def apply(self, effect_id, color):
         eff = self.effect(effect_id)
@@ -148,7 +124,7 @@ class LogitechHidppDevice(Device):
                 params += bytes([tail])
                 h.request(idx, fn, params)
         hexc = "#%02x%02x%02x" % rgb if eff.uses_color else None
-        _save_state(self.id, effect_id, hexc)
+        save_state(self.id, effect_id, hexc)
         return State(effect=effect_id, color=hexc, note="last set by rgbctl")
 
 

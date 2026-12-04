@@ -149,6 +149,29 @@ DEVICES = {{"flaky": Flaky}}
         self.assertEqual(code, 0)
         self.assertEqual(out[0]["state"], {"effect": "static", "color": "#123456", "note": "applied"})
 
+    def test_restore_uses_last_state(self):
+        # A device that forgot its setting: read() reports the default, last_state() what was set.
+        self.write_driver("forgetful.py", f"""
+from rgbdevices.base import Device, Effect, State
+LOG = {os.path.join(self.tmp, "applied")!r}
+class Forgetful(Device):
+    def __init__(self, options=None):
+        super().__init__(id="forgetful", name="Forgetful",
+                         effects=(Effect("static", "Static", True), Effect("breathing", "Breathing", False)))
+    def read(self):
+        return State("breathing")
+    def last_state(self):
+        return State("static", "#00ffff")
+    def apply(self, effect, color):
+        open(LOG, "w").write(f"{{effect}} {{color}}")
+        return State(effect, color)
+DEVICES = {{"forgetful": Forgetful}}
+""")
+        code, out = self.rgbctl("restore", "forgetful")
+        self.assertEqual(code, 0)
+        with open(os.path.join(self.tmp, "applied")) as f:
+            self.assertEqual(f.read(), "static #00ffff")
+
     def test_unknown_device(self):
         r = subprocess.run([sys.executable, os.path.join(ROOT, "rgbctl.py"), "set", "nope", "off"],
                            capture_output=True, text=True, env=self.env)

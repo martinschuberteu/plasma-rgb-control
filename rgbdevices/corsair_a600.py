@@ -6,13 +6,16 @@ set-state packet. Reading the state (`01 81`) is done here; see docs/corsair-a60
 Access: deploy/70-rgbctl-corsair.rules (interface 2, logged-in user). The corsair-one-a600
 CoolerControl plugin only drives the cooling controller (0d27) since 0.3.0, so nothing else
 changes the lighting.
+
+The controller forgets its setting when the PC loses mains power, so apply() saves it and
+`rgbctl restore corsair` (started at login by deploy/71-rgbctl-restore.rules) sets it again.
 """
 import os
 import select
 import time
 
 from . import a600hw
-from .base import Device, Effect, State, hex_color, parse_color
+from .base import Device, Effect, State, hex_color, parse_color, save_state, saved_state
 
 
 class CorsairA600(Device):
@@ -70,6 +73,11 @@ class CorsairA600(Device):
         note = f"brightness {round(brightness * 100 / 255)} %"
         return State(effect=effect, color=hex_color(rgb) if uses else None, note=note)
 
+    def last_state(self):
+        # The controller keeps its setting across reboots, but goes back to its default
+        # (colour-changing breathing) when the PC loses mains power.
+        return saved_state(self.id) or self.read()
+
     def apply(self, effect_id, color):
         eff = self.effect(effect_id)
         rgb = parse_color(color) if (eff.uses_color and color) else (255, 255, 255)
@@ -78,6 +86,7 @@ class CorsairA600(Device):
         else:
             code, brightness = self.hw.EFFECTS[effect_id], round(self.brightness_pct * 255 / 100)
         self.hw.Lighting.set(code, brightness, *rgb)
+        save_state(self.id, effect_id, hex_color(rgb) if eff.uses_color else None)
         time.sleep(0.1)
         return self.read()
 

@@ -4,6 +4,8 @@ A driver module provides Device subclasses and lists them in `DEVICES = {"<id>":
 rgbctl finds it automatically (see rgbdevices/__init__.py and docs/writing-a-driver.md).
 """
 import colorsys
+import json
+import os
 from dataclasses import dataclass, field
 
 
@@ -53,6 +55,11 @@ class Device:
     def read(self) -> State:
         raise NotImplementedError
 
+    def last_state(self) -> State:
+        """The state `rgbctl restore` applies again. Defaults to read(); a device that forgets
+        its setting when it loses power returns what rgbctl last set instead (saved_state())."""
+        return self.read()
+
     def apply(self, effect_id: str, color: str | None) -> State:
         """Set the effect (and colour, where the effect uses one). Returns the new state."""
         raise NotImplementedError
@@ -65,6 +72,32 @@ class Device:
             "palette": self.palette,
             "equivalents": self.equivalents,
         }
+
+
+# The last setting rgbctl sent to each device, for devices that can't report it or forget it.
+STATE_FILE = os.path.expanduser("~/.cache/rgbctl/state.json")
+
+
+def _load_states():
+    try:
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def saved_state(dev_id):
+    """State(effect, color) rgbctl last set on dev_id, or None."""
+    s = _load_states().get(dev_id)
+    return State(effect=s["effect"], color=s["color"], note="last set by rgbctl") if s else None
+
+
+def save_state(dev_id, effect, color):
+    data = _load_states()
+    data[dev_id] = {"effect": effect, "color": color}
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    with open(STATE_FILE, "w") as f:
+        json.dump(data, f)
 
 
 def parse_color(text):

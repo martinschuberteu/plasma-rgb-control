@@ -149,10 +149,10 @@ def cmd_set(args, config):
 
 
 def restore_one(dev, deadline):
-    """Apply dev's current/last known state again; retry until deadline (device starting up)."""
+    """Apply dev's last known state again; retry until deadline (device starting up)."""
     while True:
         try:
-            state = dev.read()
+            state = dev.last_state()
             if not state.effect:
                 return dict(state_dict(dev, state), skipped="no known state to restore")
             return state_dict(dev, dev.apply(state.effect, state.color))

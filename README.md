@@ -11,7 +11,7 @@ Control RGB lighting from KDE Plasma: a Plasma 6 widget (`plasmoid/`), a CLI (`r
 systemctl --user restart plasma-plasmashell
 ```
 
-`install.sh` links the CLI to `~/.local/bin/rgbctl`, installs the systemd user service `rgbctl-restore@.service` (see [Reconnects](#reconnects-kvm-switch-replug)) and installs or updates the widget. Add the widget via right-click on the desktop or panel → *Add Widgets…* → **RGB Lighting**.
+`install.sh` links the CLI to `~/.local/bin/rgbctl`, installs the systemd user service `rgbctl-restore@.service` (see [Reconnects](#reconnects-kvm-switch-replug-power-loss)) and installs or updates the widget. Add the widget via right-click on the desktop or panel → *Add Widgets…* → **RGB Lighting**.
 
 ## Built-in drivers
 
@@ -40,9 +40,9 @@ sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw
 | `70-rgbctl-corsair.rules` | Corsair ONE a600 lighting controller `1b1c:0d18`, interface 2 |
 | `70-rgbctl-logitech.rules` | Logitech G815 `046d:c33f` and the Lightspeed receiver `046d:c53a` (G Pro Wireless) |
 
-### Reconnects (KVM switch, replug)
+### Reconnects (KVM switch, replug, power loss)
 
-The G815 falls back to its onboard effect whenever it loses power, e.g. on a KVM switch; the receiver of the G Pro reconnects at the same time. `deploy/71-rgbctl-restore.rules` starts `rgbctl-restore@<id>.service` for the logged-in user when the device comes back, which runs `rgbctl restore <id> --wait 30`: it sets the last known state again, retrying while the device is still starting up.
+The G815 falls back to its onboard effect whenever it loses power, e.g. on a KVM switch; the receiver of the G Pro reconnects at the same time. The Corsair lighting controller goes back to its default (colour-changing breathing) when the PC loses mains power. `deploy/71-rgbctl-restore.rules` starts `rgbctl-restore@<id>.service` for the logged-in user when the device comes back, which runs `rgbctl restore <id> --wait 30`: it sets the last known state again, retrying while the device is still starting up. Devices that are already there at boot get it at login.
 
 ```bash
 sudo install -m 644 deploy/71-rgbctl-restore.rules /etc/udev/rules.d/
@@ -94,7 +94,7 @@ Installed by `install.sh`. It runs `rgbctl` from PATH or `~/.local/bin`; to use 
 ## Safety notes
 
 - **ASUS:** never write F2 effect index `1` (turns Aura Sync on, darkens the logo and locks the OSD until a factory reset) or values above 6. `encode_write()` refuses them; writes are at least 1 s apart and verified by decoding the read-back. ddcutil's "Verification failed" is expected. The stand light (LIGHT IN MOTION) can't be controlled.
-- **Corsair:** the lighting controller remembers the last effect across reboots. The corsair-one-a600 CoolerControl plugin (0.3.0 and later) only controls cooling and doesn't touch the lighting.
+- **Corsair:** the lighting controller remembers the last effect across reboots, but not when the PC loses mains power (power strip, PSU switch); `rgbctl restore` sets it again at login, from `~/.cache/rgbctl/state.json`. The corsair-one-a600 CoolerControl plugin (0.3.0 and later) only controls cooling and doesn't touch the lighting.
 - **G815:** runs its onboard profile (0x8100 onboard mode) and ignores lighting commands until software control is claimed (0x8071 function 5, `01 03 05`). rgbctl sends the claim before every change; the onboard profile itself (G-keys etc.) stays active. After a power cycle the keyboard shows its profile lighting again until rgbctl sets something.
 
 ## Adding a device
